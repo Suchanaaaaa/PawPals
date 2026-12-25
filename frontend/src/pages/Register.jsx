@@ -1,12 +1,13 @@
+
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { apiFetch } from '../utils/api';
 
 export default function Register() {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
-    password: '',
-    role: 'user'
+    password: ''
   });
 
   const navigate = useNavigate();
@@ -15,7 +16,7 @@ export default function Register() {
     e.preventDefault();
 
     try {
-      const res = await fetch('https://paw-pals-backend.vercel.app/api/auth/register', {
+      const res = await apiFetch('/api/auth/register', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -68,17 +69,6 @@ export default function Register() {
             style={{ width: '100%', padding: '8px', marginTop: '5px' }}
             onChange={(e) => setFormData({ ...formData, password: e.target.value })}
           />
-        </div>
-
-        <div style={{ marginBottom: '15px' }}>
-          <label>Register As:</label>
-          <select
-            style={{ width: '100%', padding: '8px', marginTop: '5px' }}
-            onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-          >
-            <option value="user">User / Adopter</option>
-            <option value="admin">Admin</option>
-          </select>
         </div>
 
         <button

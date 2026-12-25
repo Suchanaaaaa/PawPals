@@ -1,5 +1,10 @@
+import { apiFetch } from '../utils/api';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+
+const API_URL =
+  process.env.REACT_APP_API_URL ||
+  'https://paw-pals-backend.vercel.app';
 
 export default function AdminDashboard() {
   const [pendingPets, setPendingPets] = useState([]);
@@ -11,175 +16,150 @@ export default function AdminDashboard() {
   const navigate = useNavigate();
 
   // ==========================================
-  // API Base URL
-  // ==========================================
-  const API_URL =
-    process.env.REACT_APP_API_URL || 'https://paw-pals-backend.vercel.app';
-
-
-  // ==========================================
-  // Get Token
-  // ==========================================
-  const getToken = () => {
-    let token = localStorage.getItem('token');
-
-    if (!token) {
-      return null;
-    }
-
-    return token.replace(/^["']|["']$/g, '').trim();
-  };
-
-
-  // ==========================================
   // Fetch Pending Pets
   // ==========================================
   const fetchPendingPets = useCallback(async () => {
-    const token = getToken();
+    const res = await apiFetch(
+  '/api/pets/admin/pending'
+);
 
-    if (!token) {
+    const data = await res.json();
+
+    if (res.status === 401) {
       navigate('/login');
       return;
     }
 
-    try {
-      const res = await fetch(
-        `${API_URL}/api/pets/admin/pending`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        }
-      );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(
-          data.message || 'Failed to load pets'
-        );
-      }
-
-      setPendingPets(data);
-
-    } catch (err) {
-      console.error(err);
-      setError(err.message);
+    if (res.status === 403) {
+      alert('Admin access required');
+      navigate('/');
+      return;
     }
-  }, [navigate, API_URL]);
 
+    if (!res.ok) {
+      throw new Error(data.message || 'Failed to load pets');
+    }
+
+    setPendingPets(data);
+  }, [navigate]);
 
   // ==========================================
   // Fetch Adoption Requests
   // ==========================================
   const fetchAdoptionRequests = useCallback(async () => {
-    const token = getToken();
+    const res = await apiFetch(
+  '/api/adoptions/admin/all'
+);
 
-    if (!token) {
+    const data = await res.json();
+
+    if (res.status === 401) {
       navigate('/login');
       return;
     }
 
-    try {
-      const res = await fetch(
-        `${API_URL}/api/adoptions/admin/all`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        }
-      );
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(
-          data.message || 'Failed to load adoption requests'
-        );
-      }
-
-      setAdoptionRequests(data);
-
-    } catch (err) {
-      console.error(err);
-      setError(err.message);
+    if (res.status === 403) {
+      alert('Admin access required');
+      navigate('/');
+      return;
     }
-  }, [navigate, API_URL]);
 
+    if (!res.ok) {
+      throw new Error(
+        data.message || 'Failed to load adoption requests'
+      );
+    }
+
+    setAdoptionRequests(data);
+  }, [navigate]);
 
   // ==========================================
-  // Load Dashboard
+  // Load Dashboard and Verify Admin
   // ==========================================
   useEffect(() => {
-    const token = getToken();
+    let isMounted = true;
 
-    if (!token) {
-      alert('Please login first');
-      navigate('/login');
-      return;
-    }
-
-    try {
-      const payload = JSON.parse(
-        atob(token.split('.')[1])
-      );
-
-      if (payload.role !== 'admin') {
-        alert('Admin access required');
-        navigate('/');
-        return;
-      }
-
-      const loadDashboard = async () => {
+    const loadDashboard = async () => {
+      try {
         setLoading(true);
         setError('');
 
+        // Verify logged-in user from backend
+        const authRes = await fetch(
+          `${API_URL}/api/auth/me`,
+          {
+            credentials: 'include'
+          }
+        );
+
+        if (authRes.status === 401) {
+          alert('Please login first');
+          navigate('/login');
+          return;
+        }
+
+        if (!authRes.ok) {
+          throw new Error('Unable to verify login session');
+        }
+
+        const authData = await authRes.json();
+        const currentUser = authData.user || authData;
+
+        // Check admin role
+        if (currentUser.role !== 'admin') {
+          alert('Admin access required');
+          navigate('/');
+          return;
+        }
+
+        // Load dashboard data
         await Promise.all([
           fetchPendingPets(),
           fetchAdoptionRequests()
         ]);
 
-        setLoading(false);
-      };
+      } catch (err) {
+        console.error('Dashboard error:', err);
 
-      loadDashboard();
+        if (isMounted) {
+          setError(err.message || 'Failed to load dashboard');
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    };
 
-    } catch (err) {
-      console.error(err);
-      alert('Invalid login session');
-      navigate('/login');
-    }
+    loadDashboard();
 
+    return () => {
+      isMounted = false;
+    };
   }, [
     navigate,
     fetchPendingPets,
     fetchAdoptionRequests
   ]);
 
-
   // ==========================================
   // Approve Pet
   // ==========================================
   const handleApprovePet = async (id) => {
-    const token = getToken();
-
-    if (!token) {
-      navigate('/login');
-      return;
-    }
-
     try {
-      const res = await fetch(
-        `${API_URL}/api/pets/admin/approve/${id}`,
-        {
-          method: 'PUT',
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        }
-      );
+     const res = await apiFetch(
+  `/api/pets/admin/approve/${id}`,
+  {
+    method: 'PUT'
+  }
+);
 
       const data = await res.json();
+
+      if (res.status === 401) {
+        navigate('/login');
+        return;
+      }
 
       if (res.ok) {
         alert('Pet approved successfully!');
@@ -187,31 +167,19 @@ export default function AdminDashboard() {
         setPendingPets((prevPets) =>
           prevPets.filter((pet) => pet._id !== id)
         );
-
       } else {
-        alert(
-          data.message || 'Failed to approve pet'
-        );
+        alert(data.message || 'Failed to approve pet');
       }
-
     } catch (err) {
       console.error(err);
       alert('Error connecting to backend');
     }
   };
 
-
   // ==========================================
   // Reject Pet
   // ==========================================
   const handleRejectPet = async (id) => {
-    const token = getToken();
-
-    if (!token) {
-      navigate('/login');
-      return;
-    }
-
     const confirmReject = window.confirm(
       'Are you sure you want to reject this pet?'
     );
@@ -221,17 +189,19 @@ export default function AdminDashboard() {
     }
 
     try {
-      const res = await fetch(
-        `${API_URL}/api/pets/admin/reject/${id}`,
-        {
-          method: 'PUT',
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        }
-      );
+      const res = await apiFetch(
+  `/api/pets/admin/reject/${id}`,
+  {
+    method: 'PUT'
+  }
+);
 
       const data = await res.json();
+
+      if (res.status === 401) {
+        navigate('/login');
+        return;
+      }
 
       if (res.ok) {
         alert('Pet rejected successfully!');
@@ -239,31 +209,19 @@ export default function AdminDashboard() {
         setPendingPets((prevPets) =>
           prevPets.filter((pet) => pet._id !== id)
         );
-
       } else {
-        alert(
-          data.message || 'Failed to reject pet'
-        );
+        alert(data.message || 'Failed to reject pet');
       }
-
     } catch (err) {
       console.error(err);
       alert('Error connecting to backend');
     }
   };
 
-
   // ==========================================
   // Approve Adoption Request
   // ==========================================
   const handleApproveAdoption = async (id) => {
-    const token = getToken();
-
-    if (!token) {
-      navigate('/login');
-      return;
-    }
-
     const confirmApprove = window.confirm(
       'Approve this adoption request? The pet will be marked as Adopted.'
     );
@@ -273,48 +231,40 @@ export default function AdminDashboard() {
     }
 
     try {
-      const res = await fetch(
-        `${API_URL}/api/adoptions/admin/approve/${id}`,
-        {
-          method: 'PUT',
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        }
-      );
+     const res = await apiFetch(
+  `/api/adoptions/admin/approve/${id}`,
+  {
+    method: 'PUT'
+  }
+);
 
       const data = await res.json();
+
+      if (res.status === 401) {
+        navigate('/login');
+        return;
+      }
 
       if (res.ok) {
         alert('Adoption approved successfully!');
 
         await fetchAdoptionRequests();
-
       } else {
         alert(
           data.message ||
           'Failed to approve adoption request'
         );
       }
-
     } catch (err) {
       console.error(err);
       alert('Error connecting to backend');
     }
   };
 
-
   // ==========================================
   // Reject Adoption Request
   // ==========================================
   const handleRejectAdoption = async (id) => {
-    const token = getToken();
-
-    if (!token) {
-      navigate('/login');
-      return;
-    }
-
     const confirmReject = window.confirm(
       'Are you sure you want to reject this adoption request?'
     );
@@ -324,38 +274,35 @@ export default function AdminDashboard() {
     }
 
     try {
-      const res = await fetch(
-        `${API_URL}/api/adoptions/admin/reject/${id}`,
-        {
-          method: 'PUT',
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        }
-      );
+      const res = await apiFetch(
+  `/api/adoptions/admin/reject/${id}`,
+  {
+    method: 'PUT'
+  }
+);
 
       const data = await res.json();
 
+      if (res.status === 401) {
+        navigate('/login');
+        return;
+      }
+
       if (res.ok) {
-        alert(
-          'Adoption request rejected successfully!'
-        );
+        alert('Adoption request rejected successfully!');
 
         await fetchAdoptionRequests();
-
       } else {
         alert(
           data.message ||
           'Failed to reject adoption request'
         );
       }
-
     } catch (err) {
       console.error(err);
       alert('Error connecting to backend');
     }
   };
-
 
   // ==========================================
   // Loading
@@ -372,7 +319,6 @@ export default function AdminDashboard() {
       </h3>
     );
   }
-
 
   // ==========================================
   // Error
@@ -410,7 +356,6 @@ export default function AdminDashboard() {
     );
   }
 
-
   // ==========================================
   // Dashboard UI
   // ==========================================
@@ -430,7 +375,6 @@ export default function AdminDashboard() {
       <p style={{ color: '#666' }}>
         Manage pet submissions and adoption requests.
       </p>
-
 
       {/* ======================================
           PET SUBMISSIONS
@@ -453,7 +397,6 @@ export default function AdminDashboard() {
         <strong>Pending Submissions:</strong>{' '}
         {pendingPets.length}
       </div>
-
 
       {pendingPets.length === 0 ? (
 
@@ -534,7 +477,6 @@ export default function AdminDashboard() {
                 {pet.description}
               </p>
 
-
               {pet.owner && (
                 <div
                   style={{
@@ -555,7 +497,6 @@ export default function AdminDashboard() {
                   </p>
                 </div>
               )}
-
 
               <div
                 style={{
@@ -581,7 +522,6 @@ export default function AdminDashboard() {
                   Approve
                 </button>
 
-
                 <button
                   onClick={() =>
                     handleRejectPet(pet._id)
@@ -606,7 +546,6 @@ export default function AdminDashboard() {
         </div>
       )}
 
-
       {/* ======================================
           ADOPTION REQUESTS
       ====================================== */}
@@ -628,7 +567,6 @@ export default function AdminDashboard() {
         <strong>Total Requests:</strong>{' '}
         {adoptionRequests.length}
       </div>
-
 
       {adoptionRequests.length === 0 ? (
 
@@ -675,12 +613,10 @@ export default function AdminDashboard() {
                   : 'Pet not found'}
               </h3>
 
-
               <p>
                 <strong>Status:</strong>{' '}
                 {request.status}
               </p>
-
 
               {/* Adopter */}
               {request.adopter && (
@@ -718,7 +654,6 @@ export default function AdminDashboard() {
                 </div>
               )}
 
-
               {/* Message */}
               <div
                 style={{
@@ -739,7 +674,6 @@ export default function AdminDashboard() {
 
               </div>
 
-
               {/* Action Buttons */}
               {request.status === 'Pending' && (
 
@@ -753,13 +687,11 @@ export default function AdminDashboard() {
 
                   <button
                     onClick={() =>
-                      handleApproveAdoption(
-                        request._id
-                      )
+                      handleApproveAdoption(request._id)
                     }
                     style={{
                       padding: '10px 20px',
-                      backgroundColor: '#2e7d32',
+                      backgroundColor: '#1a571d',
                       color: '#fff',
                       border: 'none',
                       borderRadius: '5px',
@@ -769,12 +701,9 @@ export default function AdminDashboard() {
                     Approve Adoption
                   </button>
 
-
                   <button
                     onClick={() =>
-                      handleRejectAdoption(
-                        request._id
-                      )
+                      handleRejectAdoption(request._id)
                     }
                     style={{
                       padding: '10px 20px',
@@ -789,7 +718,6 @@ export default function AdminDashboard() {
                   </button>
 
                 </div>
-
               )}
 
             </div>
