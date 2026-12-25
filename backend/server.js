@@ -35,6 +35,25 @@ app.use(cors({
 app.use(express.json());
 app.use(cookieParser());
 
+// CSRF Protection: Validate request origin
+app.use((req, res, next) => {
+  const protectedMethods = ['POST', 'PUT', 'PATCH', 'DELETE'];
+
+  if (!protectedMethods.includes(req.method)) {
+    return next();
+  }
+
+  const origin = req.get('Origin');
+
+  if (!origin || !allowedOrigins.includes(origin)) {
+    return res.status(403).json({
+      message: 'Invalid request origin'
+    });
+  }
+
+  next();
+});
+
 // ==========================================
 // Routes Import
 // ==========================================

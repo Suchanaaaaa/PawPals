@@ -1,5 +1,7 @@
+
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { apiFetch } from '../utils/api';
 
 export default function PetDetails() {
   const { id } = useParams();
@@ -7,6 +9,7 @@ export default function PetDetails() {
 
   const [pet, setPet] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const [showForm, setShowForm] = useState(false);
 
@@ -22,16 +25,33 @@ export default function PetDetails() {
   // Get Pet Details
   // =========================
   useEffect(() => {
-    fetch(`https://paw-pals-backend.vercel.app/api/pets/${id}`)
-      .then((res) => res.json())
-      .then((data) => {
+    const fetchPetDetails = async () => {
+      try {
+        setLoading(true);
+        setError('');
+
+        const res = await apiFetch(`/api/pets/${id}`);
+        const data = await res.json().catch(() => null);
+
+        if (!res.ok) {
+          throw new Error(data?.message || `Server error ${res.status}`);
+        }
+
+        if (!data || data.message === 'Pet not found') {
+          setPet(null);
+          return;
+        }
+
         setPet(data);
-        setLoading(false);
-      })
-      .catch((err) => {
+      } catch (err) {
         console.error('Error fetching pet details:', err);
+        setError(err.message);
+      } finally {
         setLoading(false);
-      });
+      }
+    };
+
+    fetchPetDetails();
   }, [id]);
 
   // =========================
@@ -40,32 +60,27 @@ export default function PetDetails() {
   const handleAdoptionRequest = async (e) => {
     e.preventDefault();
 
-    let token = localStorage.getItem('token');
-
-    if (!token) {
-      alert('Please login first to request adoption!');
-      navigate('/login');
-      return;
-    }
-
-    token = token.replace(/^["']|["']$/g, '').trim();
-
     try {
       setSubmitting(true);
 
-      const res = await fetch(
-        `https://paw-pals-backend.vercel.app/api/adoptions/request/${id}`,
+      const res = await apiFetch(
+        `/api/adoptions/request/${id}`,
         {
           method: 'POST',
           headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
+            'Content-Type': 'application/json'
           },
           body: JSON.stringify(formData)
         }
       );
 
       const data = await res.json();
+
+      if (res.status === 401) {
+        alert('Please login first to request adoption!');
+        navigate('/login');
+        return;
+      }
 
       if (res.ok) {
         alert('Adoption request submitted successfully!');
@@ -100,9 +115,20 @@ export default function PetDetails() {
   }
 
   // =========================
+  // Error
+  // =========================
+  if (error) {
+    return (
+      <h3 style={{ textAlign: 'center', marginTop: '50px', color: '#c62828' }}>
+        Could not load pet details: {error}
+      </h3>
+    );
+  }
+
+  // =========================
   // Pet Not Found
   // =========================
-  if (!pet || pet.message === 'Pet not found') {
+  if (!pet) {
     return (
       <h3 style={{ textAlign: 'center', marginTop: '50px' }}>
         Pet not found!
@@ -205,10 +231,7 @@ export default function PetDetails() {
         </div>
       )}
 
-      {/* ========================= */}
       {/* Request Adoption Button */}
-      {/* ========================= */}
-
       {pet.status === 'Available' && !showForm && (
         <button
           onClick={() => setShowForm(true)}
@@ -228,10 +251,7 @@ export default function PetDetails() {
         </button>
       )}
 
-      {/* ========================= */}
       {/* Adoption Request Form */}
-      {/* ========================= */}
-
       {showForm && (
         <div
           style={{
