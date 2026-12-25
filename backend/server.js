@@ -1,3 +1,4 @@
+
 const dns = require('dns');
 
 // MongoDB Atlas DNS issue হলে Google DNS ব্যবহার করবে
@@ -6,6 +7,8 @@ dns.setServers(['8.8.8.8', '8.8.4.4']);
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
+const cookieParser = require('cookie-parser');
+
 require('dotenv').config();
 
 // ==========================================
@@ -13,11 +16,24 @@ require('dotenv').config();
 // ==========================================
 const app = express();
 
+// Vercel proxy support
+app.set('trust proxy', 1);
+
 // ==========================================
 // Middleware
 // ==========================================
-app.use(cors());
+const allowedOrigins = [
+  'https://paw-pals-frontend.vercel.app',
+  'http://localhost:3000'
+];
+
+app.use(cors({
+  origin: allowedOrigins,
+  credentials: true
+}));
+
 app.use(express.json());
+app.use(cookieParser());
 
 // ==========================================
 // Routes Import
@@ -74,4 +90,4 @@ if (process.env.NODE_ENV !== 'production') {
   app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
   });
-};
+}
