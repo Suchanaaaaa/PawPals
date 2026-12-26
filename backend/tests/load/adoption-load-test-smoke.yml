@@ -1,0 +1,23 @@
+﻿config:
+  target: "http://localhost:5000"
+  phases:
+    - duration: 10
+      arrivalRate: 1
+      name: "Adoption API smoke test"
+
+  http:
+    timeout: 30
+
+scenarios:
+  - name: "Login and get my adoption requests"
+    flow:
+      - post:
+          url: "/api/auth/login"
+          headers:
+            Origin: "http://localhost:3000"
+          json:
+            email: "{{ $env.PAWPALS_TEST_EMAIL }}"
+            password: "{{ $env.PAWPALS_TEST_PASSWORD }}"
+
+      - get:
+          url: "/api/adoptions/my-requests"

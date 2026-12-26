@@ -1,0 +1,17 @@
+config:
+  target: "http://localhost:5000"
+  phases:
+    - duration: 30
+      arrivalRate: 2
+      rampTo: 5
+      name: "Moderate pet listing API load"
+
+  defaults:
+    headers:
+      Accept: "application/json"
+
+scenarios:
+  - name: "Get available pets"
+    flow:
+      - get:
+          url: "/api/pets"

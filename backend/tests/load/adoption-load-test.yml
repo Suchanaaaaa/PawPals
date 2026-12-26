@@ -1,0 +1,24 @@
+﻿config:
+  target: "http://localhost:5000"
+  phases:
+    - duration: 30
+      arrivalRate: 2
+      rampTo: 5
+      name: "Moderate adoption API load"
+
+  http:
+    timeout: 30
+
+scenarios:
+  - name: "Login and get my adoption requests"
+    flow:
+      - post:
+          url: "/api/auth/login"
+          headers:
+            Origin: "http://localhost:3000"
+          json:
+            email: "{{ $env.PAWPALS_TEST_EMAIL }}"
+            password: "{{ $env.PAWPALS_TEST_PASSWORD }}"
+
+      - get:
+          url: "/api/adoptions/my-requests"

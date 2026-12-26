@@ -1,0 +1,15 @@
+﻿config:
+  target: "http://localhost:5000"
+  phases:
+    - duration: 10
+      arrivalRate: 1
+      name: "Pet API smoke test"
+  defaults:
+    headers:
+      Accept: "application/json"
+
+scenarios:
+  - name: "Get available pets"
+    flow:
+      - get:
+          url: "/api/pets"
