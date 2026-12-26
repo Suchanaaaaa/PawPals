@@ -106,6 +106,13 @@ async function connectDB() {
 
 // Connect to MongoDB before processing API requests
 app.use(async (req, res, next) => {
+
+  // Skip Atlas connection during automated testing.
+  // Tests will use MongoDB Memory Server.
+  if (process.env.NODE_ENV === 'test') {
+    return next();
+  }
+
   try {
     await connectDB();
     next();
@@ -118,6 +125,7 @@ app.use(async (req, res, next) => {
     });
   }
 });
+
 
 // ==========================================
 // Routes Import
@@ -183,7 +191,10 @@ module.exports = app;
 // Local Development Server
 // ==========================================
 
-if (process.env.NODE_ENV !== 'production') {
+if (
+  process.env.NODE_ENV !== 'production' &&
+  process.env.NODE_ENV !== 'test'
+) {
   const PORT = process.env.PORT || 5000;
 
   app.listen(PORT, () => {

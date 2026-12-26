@@ -231,7 +231,7 @@ router.post('/refresh', async (req, res) => {
           replacedByTokenHash: newHash
         }
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!updatedSession) {
