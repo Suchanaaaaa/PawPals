@@ -1,3 +1,4 @@
+
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
 
@@ -126,9 +127,15 @@ describe('Pet API Tests', () => {
     expect(response.body.message).toBe('Admin access required');
   });
 
-  test('PUT /admin/approve/:id should approve a pet', async () => {
+  test('GET /admin/pending should reject unauthenticated users', async () => {
+    const response = await request(app).get(`${API}/admin/pending`);
+
+    expect(response.statusCode).toBe(401);
+  });
+
+  test('PUT /admin/approve/:id should approve a pending pet', async () => {
     const admin = await createUser('admin');
-    const pet = await createPet(admin);
+    const pet = await createPet(admin, 'Pending');
 
     const agent = request.agent(app);
     await login(agent);
@@ -141,7 +148,79 @@ describe('Pet API Tests', () => {
     expect(response.body.pet.status).toBe('Available');
   });
 
-  test('PUT /admin/reject/:id should reject a pet', async () => {
+  test('Admin should be able to approve a rejected pet', async () => {
+    const admin = await createUser('admin');
+    const pet = await createPet(admin, 'Rejected');
+
+    const agent = request.agent(app);
+    await login(agent);
+
+    const response = await agent
+      .put(`${API}/admin/approve/${pet._id}`)
+      .set('Origin', ORIGIN);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body.pet.status).toBe('Available');
+  });
+
+  test('Admin should be able to approve an adopted pet', async () => {
+    const admin = await createUser('admin');
+    const pet = await createPet(admin, 'Adopted');
+
+    const agent = request.agent(app);
+    await login(agent);
+
+    const response = await agent
+      .put(`${API}/admin/approve/${pet._id}`)
+      .set('Origin', ORIGIN);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body.pet.status).toBe('Available');
+  });
+
+  test('PUT /admin/approve/:id should return 404 for missing pet', async () => {
+    await createUser('admin');
+
+    const agent = request.agent(app);
+    await login(agent);
+
+    const pet = await createPet(await User.findOne({ email: 'test@example.com' }));
+    await Pet.deleteOne({ _id: pet._id });
+
+    const response = await agent
+      .put(`${API}/admin/approve/${pet._id}`)
+      .set('Origin', ORIGIN);
+
+    expect(response.statusCode).toBe(404);
+    expect(response.body.message).toBe('Pet not found');
+  });
+
+  test('PUT /admin/approve/:id should reject regular users', async () => {
+    const owner = await createUser('user');
+    const pet = await createPet(owner);
+
+    const agent = request.agent(app);
+    await login(agent);
+
+    const response = await agent
+      .put(`${API}/admin/approve/${pet._id}`)
+      .set('Origin', ORIGIN);
+
+    expect(response.statusCode).toBe(403);
+  });
+
+  test('PUT /admin/approve/:id should reject unauthenticated users', async () => {
+    const owner = await createUser();
+    const pet = await createPet(owner);
+
+    const response = await request(app)
+      .put(`${API}/admin/approve/${pet._id}`)
+      .set('Origin', ORIGIN);
+
+    expect(response.statusCode).toBe(401);
+  });
+
+  test('PUT /admin/reject/:id should reject a pending pet', async () => {
     const admin = await createUser('admin');
     const pet = await createPet(admin);
 
@@ -154,6 +233,78 @@ describe('Pet API Tests', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.body.pet.status).toBe('Rejected');
+  });
+
+  test('Admin should be able to reject an available pet', async () => {
+    const admin = await createUser('admin');
+    const pet = await createPet(admin, 'Available');
+
+    const agent = request.agent(app);
+    await login(agent);
+
+    const response = await agent
+      .put(`${API}/admin/reject/${pet._id}`)
+      .set('Origin', ORIGIN);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body.pet.status).toBe('Rejected');
+  });
+
+  test('Admin should be able to reject an adopted pet', async () => {
+    const admin = await createUser('admin');
+    const pet = await createPet(admin, 'Adopted');
+
+    const agent = request.agent(app);
+    await login(agent);
+
+    const response = await agent
+      .put(`${API}/admin/reject/${pet._id}`)
+      .set('Origin', ORIGIN);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body.pet.status).toBe('Rejected');
+  });
+
+  test('PUT /admin/reject/:id should return 404 for missing pet', async () => {
+    const admin = await createUser('admin');
+    const pet = await createPet(admin);
+
+    const agent = request.agent(app);
+    await login(agent);
+
+    await Pet.deleteOne({ _id: pet._id });
+
+    const response = await agent
+      .put(`${API}/admin/reject/${pet._id}`)
+      .set('Origin', ORIGIN);
+
+    expect(response.statusCode).toBe(404);
+    expect(response.body.message).toBe('Pet not found');
+  });
+
+  test('PUT /admin/reject/:id should reject regular users', async () => {
+    const owner = await createUser('user');
+    const pet = await createPet(owner);
+
+    const agent = request.agent(app);
+    await login(agent);
+
+    const response = await agent
+      .put(`${API}/admin/reject/${pet._id}`)
+      .set('Origin', ORIGIN);
+
+    expect(response.statusCode).toBe(403);
+  });
+
+  test('PUT /admin/reject/:id should reject unauthenticated users', async () => {
+    const owner = await createUser();
+    const pet = await createPet(owner);
+
+    const response = await request(app)
+      .put(`${API}/admin/reject/${pet._id}`)
+      .set('Origin', ORIGIN);
+
+    expect(response.statusCode).toBe(401);
   });
 
   test('GET /:id should return pet details', async () => {
@@ -210,6 +361,91 @@ describe('Pet API Tests', () => {
 
     expect(response.statusCode).toBe(401);
     expect(response.body.message).toBe('Unauthorized action');
+  });
+
+  test('DELETE /:id should reject unauthenticated users', async () => {
+    const owner = await createUser();
+    const pet = await createPet(owner);
+
+    const response = await request(app)
+      .delete(`${API}/${pet._id}`)
+      .set('Origin', ORIGIN);
+
+    expect(response.statusCode).toBe(401);
+  });
+
+  test('DELETE /:id should return 404 for missing pet', async () => {
+    const owner = await createUser();
+    const pet = await createPet(owner);
+
+    await Pet.deleteOne({ _id: pet._id });
+
+    const agent = request.agent(app);
+    await login(agent);
+
+    const response = await agent
+      .delete(`${API}/${pet._id}`)
+      .set('Origin', ORIGIN);
+
+    expect(response.statusCode).toBe(404);
+    expect(response.body.message).toBe('Pet not found');
+  });
+
+});
+
+describe('Pet Status Enum Validation Tests', () => {
+
+  test('Pet should reject invalid status values', async () => {
+    const owner = await createUser();
+
+    const pet = new Pet({
+      name: 'Invalid Pet',
+      category: 'Dog',
+      age: 2,
+      gender: 'Male',
+      location: 'Sylhet',
+      description: 'Test pet',
+      owner: owner._id,
+      status: 'InvalidStatus'
+    });
+
+    await expect(pet.validate()).rejects.toHaveProperty('errors.status');
+  });
+
+  test.each(['Pending', 'Available', 'Rejected', 'Adopted'])(
+    'Pet should accept valid status: %s',
+    async (status) => {
+      const owner = await createUser();
+
+      const pet = new Pet({
+        name: 'Valid Pet',
+        category: 'Dog',
+        age: 2,
+        gender: 'Male',
+        location: 'Sylhet',
+        description: 'Test pet',
+        owner: owner._id,
+        status
+      });
+
+      await expect(pet.validate()).resolves.toBeUndefined();
+    }
+  );
+
+  test('Pet should use Pending as the default status', async () => {
+    const owner = await createUser();
+
+    const pet = new Pet({
+      name: 'Default Pet',
+      category: 'Dog',
+      age: 2,
+      gender: 'Male',
+      location: 'Sylhet',
+      description: 'Test pet',
+      owner: owner._id
+    });
+
+    expect(pet.status).toBe('Pending');
   });
 
 });

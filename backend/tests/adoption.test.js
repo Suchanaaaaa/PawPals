@@ -202,6 +202,12 @@ describe('Adoption API Tests', () => {
     expect(response.body[0].pet.name).toBe('Tommy');
   });
 
+  test('GET /my-requests should reject unauthenticated users', async () => {
+    const response = await request(app).get(`${API}/my-requests`);
+
+    expect(response.statusCode).toBe(401);
+  });
+
   test('GET /admin/all should return all requests for admin', async () => {
     const owner = await createUser('user', 'owner@example.com');
     const adopter = await createUser('user', 'adopter@example.com');
@@ -228,6 +234,12 @@ describe('Adoption API Tests', () => {
     const response = await agent.get(`${API}/admin/all`);
 
     expect(response.statusCode).toBe(403);
+  });
+
+  test('GET /admin/all should reject unauthenticated users', async () => {
+    const response = await request(app).get(`${API}/admin/all`);
+
+    expect(response.statusCode).toBe(401);
   });
 
   test('PUT /admin/approve/:id should approve request and adopt pet', async () => {
@@ -315,6 +327,50 @@ describe('Adoption API Tests', () => {
     expect(response.body.message).toBe('Adoption request not found');
   });
 
+  test('PUT /admin/approve/:id should return 404 when pet does not exist', async () => {
+    const adopter = await createUser('user', 'adopter@example.com');
+    await createUser('admin', 'admin@example.com');
+
+    const adoption = await AdoptionRequest.create({
+      pet: '507f1f77bcf86cd799439011',
+      adopter: adopter._id,
+      message: 'I want to adopt this pet',
+      phone: '01712345678',
+      address: 'Sylhet'
+    });
+
+    const agent = request.agent(app);
+    await login(agent, 'admin@example.com');
+
+    const response = await agent
+      .put(`${API}/admin/approve/${adoption._id}`)
+      .set('Origin', ORIGIN);
+
+    expect(response.statusCode).toBe(404);
+    expect(response.body.message).toBe('Pet not found');
+  });
+
+  test('PUT /admin/approve/:id should reject unauthenticated users', async () => {
+    const response = await request(app)
+      .put(`${API}/admin/approve/507f1f77bcf86cd799439011`)
+      .set('Origin', ORIGIN);
+
+    expect(response.statusCode).toBe(401);
+  });
+
+  test('PUT /admin/approve/:id should reject regular users', async () => {
+    await createUser('user', 'user@example.com');
+
+    const agent = request.agent(app);
+    await login(agent, 'user@example.com');
+
+    const response = await agent
+      .put(`${API}/admin/approve/507f1f77bcf86cd799439011`)
+      .set('Origin', ORIGIN);
+
+    expect(response.statusCode).toBe(403);
+  });
+
   test('PUT /admin/reject/:id should reject a pending request', async () => {
     const owner = await createUser('user', 'owner@example.com');
     const adopter = await createUser('user', 'adopter@example.com');
@@ -367,6 +423,27 @@ describe('Adoption API Tests', () => {
 
     expect(response.statusCode).toBe(404);
     expect(response.body.message).toBe('Adoption request not found');
+  });
+
+  test('PUT /admin/reject/:id should reject unauthenticated users', async () => {
+    const response = await request(app)
+      .put(`${API}/admin/reject/507f1f77bcf86cd799439011`)
+      .set('Origin', ORIGIN);
+
+    expect(response.statusCode).toBe(401);
+  });
+
+  test('PUT /admin/reject/:id should reject regular users', async () => {
+    await createUser('user', 'user@example.com');
+
+    const agent = request.agent(app);
+    await login(agent, 'user@example.com');
+
+    const response = await agent
+      .put(`${API}/admin/reject/507f1f77bcf86cd799439011`)
+      .set('Origin', ORIGIN);
+
+    expect(response.statusCode).toBe(403);
   });
 
 });
