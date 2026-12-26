@@ -3,3 +3,13 @@ node_modules/
 .env.*
 !.env.example
 coverage/
+
+# Build output
+frontend/build/
+
+# Playwright generated files
+frontend/playwright-report/
+frontend/test-results/
+
+# Lighthouse generated JSON report
+frontend/lighthouse-report.json
