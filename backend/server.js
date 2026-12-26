@@ -1,4 +1,3 @@
-
 const dns = require('dns');
 
 // MongoDB Atlas DNS issue হলে Google DNS ব্যবহার করবে
@@ -22,15 +21,33 @@ app.set('trust proxy', 1);
 // ==========================================
 // Middleware
 // ==========================================
-const allowedOrigins = [
-  'https://paw-pals-frontend.vercel.app',
-  'http://localhost:3000'
-];
+const normalizeOrigin = (url) => url.trim().replace(/\/+$/, '');
 
-app.use(cors({
-  origin: allowedOrigins,
-  credentials: true
-}));
+const allowedOrigins = [
+  'https://paw-pals-three.vercel.app',
+  'https://paw-pals-frontend.vercel.app',
+  'http://localhost:3000',
+  'http://localhost:5173',
+  process.env.CLIENT_URL,
+]
+  .filter(Boolean)
+  .map(normalizeOrigin);
+
+const corsOptions = {
+  origin(origin, callback) {
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(normalizeOrigin(origin))) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 
 app.use(express.json());
 app.use(cookieParser());
@@ -45,7 +62,7 @@ app.use((req, res, next) => {
 
   const origin = req.get('Origin');
 
-  if (!origin || !allowedOrigins.includes(origin)) {
+  if (!origin || !allowedOrigins.includes(normalizeOrigin(origin))) {
     return res.status(403).json({
       message: 'Invalid request origin'
     });
